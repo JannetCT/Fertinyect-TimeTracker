@@ -908,15 +908,17 @@ await escribirFila('registros', [Date.now().toString(), registroTareaId, usuario
     })
   }
   function tareasBacklog() {
+    const fechasDeSemana = getDiasDeSemana(semanaBase).map(d => d.fecha)
     return todasLasTareas().filter(t => {
       if (t.estado === 'completada' && !mostrarCompletadas) return false
       if (filtroEtiqueta && !(t.etiqueta && t.etiqueta.split(',').map(e => e.trim()).includes(filtroEtiqueta))) return false
       if (busqueda && !t.nombre?.toLowerCase().includes(busqueda.toLowerCase())) return false
       if (filtroVencimiento === 'vencida' && !(t.fecha_limite && new Date(t.fecha_limite) < new Date())) return false
       if (filtroVencimiento === 'proxima' && !(t.fecha_limite && !(new Date(t.fecha_limite) < new Date()) && (new Date(t.fecha_limite) - new Date()) < 3 * 24 * 60 * 60 * 1000)) return false
-      // Post-its con fecha pasada también van al backlog (son visibles siempre)
-      if (t.tarea_grupo_id === 'postit') return true
-      return !t.fecha_exacta || t.fecha_exacta === ''
+      if (!t.fecha_exacta || t.fecha_exacta === '') return true
+      // Si ninguna de las fechas de la tarea cae en la semana actual, va al backlog
+      const fechasTarea = t.fecha_exacta.split(',').map(f => f.trim()).filter(Boolean)
+      return !fechasTarea.some(f => fechasDeSemana.includes(f))
     })
   }
   function eventosDeDia(fechaStr) { return eventos.filter(e => e.fecha_exacta === fechaStr && (mostrarCompletadas || e.estado !== 'completado')) }
