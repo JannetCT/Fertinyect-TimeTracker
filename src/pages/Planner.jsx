@@ -856,10 +856,15 @@ await escribirFila('registros', [Date.now().toString(), registroTareaId, usuario
     const fechas = form.fechas_exactas || ''
     const primeraFecha = fechas.split(',')[0]?.trim() || ''
     const dia = primeraFecha ? (['domingo','lunes','martes','miercoles','jueves','viernes','sabado'][new Date(primeraFecha + 'T12:00:00').getDay()]) : 'por_asignar'
-    await escribirFila('tareas_planner', [id, String(usuario.id), '', '', form.nombre, dia, '', fechas, 'pendiente', new Date().toISOString(), form.etiqueta || '', '', form.descripcion || '', 'postit', '', '', String(usuario.id), String(usuario.id)], accessToken)
-    await refrescar('tareas_planner')
-    await new Promise(r => setTimeout(r, 800))
-    cargarDatos()
+    try {
+      await escribirFila('tareas_planner', [id, String(usuario.id), '', '', form.nombre, dia, '', fechas, 'pendiente', new Date().toISOString(), form.etiqueta || '', '', form.descripcion || '', 'postit', '', '', String(usuario.id), String(usuario.id)], accessToken)
+      await refrescar('tareas_planner')
+      await new Promise(r => setTimeout(r, 800))
+      cargarDatos()
+    } catch (err) {
+      console.error('Error al crear post-it:', err)
+      alert('❌ No se pudo guardar el post-it. Es posible que la sesión haya caducado — cierra sesión y vuelve a entrar.')
+    }
   }
 
   async function crearEvento() {

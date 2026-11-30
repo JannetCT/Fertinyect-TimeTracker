@@ -36,11 +36,12 @@ export async function leerHoja(nombreHoja, accessToken) {
 
 export async function escribirFila(nombreHoja, fila, accessToken) {
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${nombreHoja}:append?valueInputOption=RAW`
-  await fetch(url, {
+  const res = await fetch(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ values: [fila] })
   })
+  if (!res.ok) throw new Error(`Error al escribir en ${nombreHoja}: ${res.status}`)
   invalidarCache(nombreHoja)
 }
 
