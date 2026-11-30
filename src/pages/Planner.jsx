@@ -933,8 +933,6 @@ await escribirFila('registros', [Date.now().toString(), registroTareaId, usuario
       if (busqueda && !t.nombre?.toLowerCase().includes(busqueda.toLowerCase())) return false
       if (filtroVencimiento === 'vencida' && !(t.fecha_limite && new Date(t.fecha_limite) < new Date())) return false
       if (filtroVencimiento === 'proxima' && !(t.fecha_limite && !(new Date(t.fecha_limite) < new Date()) && (new Date(t.fecha_limite) - new Date()) < 3 * 24 * 60 * 60 * 1000)) return false
-      // Post-its con fecha pasada también van al backlog (son visibles siempre)
-      if (t.tarea_grupo_id === 'postit') return true
       return !t.fecha_exacta || t.fecha_exacta === ''
     })
   }
