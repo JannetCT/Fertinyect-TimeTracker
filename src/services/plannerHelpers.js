@@ -2,6 +2,7 @@
 import { leerHoja, escribirFila, actualizarFila } from './googleSheets'
 
 export async function guardarFechaPersonalEnPlanner(tareaId, tipoTarea, fechaExacta, usuario, accessToken) {
+  if (!tareaId) { console.error('[guardarFechaPersonalEnPlanner] tareaId vacío — abortando para no corromper post-its'); return }
   const todasPlanner = await leerHoja('tareas_planner', accessToken)
   const filaExistente = todasPlanner.find(
     tp => tp.tarea_padre_id === tareaId && String(tp.usuario_id) === String(usuario.id)
