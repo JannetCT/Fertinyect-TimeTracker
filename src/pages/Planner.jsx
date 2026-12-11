@@ -1,10 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
-import { DndContext, PointerSensor, useSensor, useSensors, DragOverlay } from '@dnd-kit/core'
+import { DndContext, PointerSensor, useSensor, useSensors, DragOverlay, pointerWithin, rectIntersection } from '@dnd-kit/core'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useAuth } from '../contexts/AuthContext'
 import { leerHoja, escribirFila, actualizarFila, marcarEliminado, eliminarTareasPlanner } from '../services/googleSheets'
 import { useDatos } from '../contexts/DatosContext'
 import { guardarFechaPersonalEnPlanner } from '../services/plannerHelpers'
+
+// Arrastrar: el destino se decide por donde está el cursor; si el cursor no está sobre ninguna zona, se usa el solapamiento de la tarjeta (comportamiento anterior)
+function deteccionColision(args) {
+  const porCursor = pointerWithin(args)
+  return porCursor.length > 0 ? porCursor : rectIntersection(args)
+}
 
 const DIAS_SEMANA = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes']
 const DIAS_LABEL = { lunes: 'Lunes', martes: 'Martes', miercoles: 'Miércoles', jueves: 'Jueves', viernes: 'Viernes' }
@@ -1356,12 +1362,16 @@ await escribirFila('registros', [Date.now().toString(), registroTareaId, usuario
       )}
 
       {vista === 'semana' && (
-        <DndContext sensors={sensors}
+        <DndContext sensors={sensors} collisionDetection={deteccionColision}
           onDragEnd={({ active, over }) => {
             if (!over || !active.data.current?.tarea) return
             const tarea = active.data.current.tarea
             const overId = over.id
-            if (overId.startsWith('item_')) {
+            // Si se suelta sobre una tarjeta de OTRO día, se trata como soltar en esa columna (cambio de día)
+            const diaSobreTarjeta = overId.startsWith('item_') ? over.data.current?.diaFecha : null
+            const fechasTarea = (tarea.fecha_exacta || '').split(',').map(f => f.trim()).filter(Boolean)
+            const soltarEnOtroDia = !!diaSobreTarjeta && !fechasTarea.includes(diaSobreTarjeta)
+            if (overId.startsWith('item_') && !soltarEnOtroDia) {
               // Soltar sobre otro item — reordenar dentro de la misma columna
               const sobreId = overId.replace('item_', '')
               const fechaActual = (tarea.fecha_exacta || '').split(',')[0]?.trim() || 'por_asignar'
@@ -1380,8 +1390,8 @@ await escribirFila('registros', [Date.now().toString(), registroTareaId, usuario
                 nuevo.splice(idxDestino, 0, tarea.id)
                 setOrdenColumnas(prev => ({ ...prev, [colKey]: nuevo }))
               }
-            } else if (overId.startsWith('col_')) {
-              const destino = overId.replace('col_', '')
+            } else if (overId.startsWith('col_') || soltarEnOtroDia) {
+              const destino = soltarEnOtroDia ? diaSobreTarjeta : overId.replace('col_', '')
               const fechaActual = (tarea.fecha_exacta || '').split(',')[0]?.trim()
               if (tarea._tipo === 'evento') {
                 if (destino !== 'por_asignar' && destino !== fechaActual) {
@@ -1439,7 +1449,7 @@ await escribirFila('registros', [Date.now().toString(), registroTareaId, usuario
                   <DroppableColumna diaFecha={fecha}>
                   <div className="column-tasks">
                     {todosItems.map(item => (
-                      <DroppableItem key={item.id} itemId={item.id}>
+                      <DroppableItem key={item.id} itemId={item.id} diaFecha={fecha}>
                         {item._esEvento ? (
                           <DraggableTarea tarea={{ ...item, _tipo: 'evento', fecha_exacta: item.fecha_exacta }}>
                             <EventoCard ev={item} completado={item.estado === 'completado'} contexto={getContextoEvento(item)}
@@ -1885,8 +1895,8 @@ function DroppableColumna({ diaFecha, children }) {
   return <div ref={setNodeRef} style={{ flex: 1, minHeight: '100px', background: isOver ? 'rgba(0,149,59,0.05)' : 'transparent', borderRadius: '8px', transition: 'background 0.15s' }}>{children}</div>
 }
 
-function DroppableItem({ itemId, children }) {
-  const { setNodeRef, isOver } = useDroppable({ id: 'item_' + itemId })
+function DroppableItem({ itemId, diaFecha, children }) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'item_' + itemId, data: { diaFecha } })
   return (
     <div ref={setNodeRef} style={{ borderTop: isOver ? '2px solid #00953B' : '2px solid transparent', borderRadius: '4px', transition: 'border-color 0.1s' }}>
       {children}
