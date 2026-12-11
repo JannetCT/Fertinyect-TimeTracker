@@ -12,6 +12,26 @@ function deteccionColision(args) {
   return porCursor.length > 0 ? porCursor : rectIntersection(args)
 }
 
+// Mientras se arrastra: devuelve el día al que se movería la tarea si se soltara ahora (misma lógica que al soltar), o null si no cambia de día
+function calcularDiaMover(active, over) {
+  const tarea = active?.data?.current?.tarea
+  if (!over || !tarea) return null
+  const overId = String(over.id)
+  const fechasTarea = (tarea.fecha_exacta || '').split(',').map(f => f.trim()).filter(Boolean)
+  if (overId.startsWith('item_')) {
+    const dia = over.data.current?.diaFecha
+    return dia && !fechasTarea.includes(dia) ? dia : null
+  }
+  if (overId.startsWith('col_')) {
+    const destino = overId.replace('col_', '')
+    const fechaActual = fechasTarea[0]
+    if (tarea._tipo === 'evento') return destino !== 'por_asignar' && destino !== fechaActual ? destino : null
+    if (destino === 'por_asignar') return fechaActual ? destino : null
+    return destino !== fechaActual ? destino : null
+  }
+  return null
+}
+
 const DIAS_SEMANA = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes']
 const DIAS_LABEL = { lunes: 'Lunes', martes: 'Martes', miercoles: 'Miércoles', jueves: 'Jueves', viernes: 'Viernes' }
 const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
@@ -553,6 +573,8 @@ function Planner() {
   const [cargando, setCargando] = useState(true)
   // Orden manual dentro de cada columna: { [fechaStr]: [id, id, ...] }
   const [ordenColumnas, setOrdenColumnas] = useState({})
+  // Día al que se movería la tarea que se está arrastrando (null si no cambia de día): sirve para iluminar la columna de destino
+  const [diaMover, setDiaMover] = useState(null)
   const [mostrarCompletadas, setMostrarCompletadas] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }))
   const [filtroEtiqueta, setFiltroEtiqueta] = useState('')
@@ -1363,7 +1385,10 @@ await escribirFila('registros', [Date.now().toString(), registroTareaId, usuario
 
       {vista === 'semana' && (
         <DndContext sensors={sensors} collisionDetection={deteccionColision}
+          onDragOver={({ active, over }) => setDiaMover(calcularDiaMover(active, over))}
+          onDragCancel={() => setDiaMover(null)}
           onDragEnd={({ active, over }) => {
+            setDiaMover(null)
             if (!over || !active.data.current?.tarea) return
             const tarea = active.data.current.tarea
             const overId = over.id
@@ -1438,7 +1463,7 @@ await escribirFila('registros', [Date.now().toString(), registroTareaId, usuario
                 return 0
               })
               return (
-                <div key={dia} className="planner-column">
+                <div key={dia} className="planner-column" style={diaMover === fecha ? { boxShadow: 'inset 0 0 0 2px #00953B', background: 'rgba(0,149,59,0.06)' } : undefined}>
                   <div className="column-header" style={{ background: esHoy ? '#00953B' : undefined, borderRadius: esHoy ? '8px' : undefined, cursor: 'pointer' }} onClick={() => abrirDia(fecha)}>
                     <div>
                       <h3 style={{ color: esHoy ? 'white' : undefined }}>{label}</h3>
@@ -1449,7 +1474,7 @@ await escribirFila('registros', [Date.now().toString(), registroTareaId, usuario
                   <DroppableColumna diaFecha={fecha}>
                   <div className="column-tasks">
                     {todosItems.map(item => (
-                      <DroppableItem key={item.id} itemId={item.id} diaFecha={fecha}>
+                      <DroppableItem key={item.id} itemId={item.id} diaFecha={fecha} sinRaya={!!diaMover}>
                         {item._esEvento ? (
                           <DraggableTarea tarea={{ ...item, _tipo: 'evento', fecha_exacta: item.fecha_exacta }}>
                             <EventoCard ev={item} completado={item.estado === 'completado'} contexto={getContextoEvento(item)}
@@ -1478,7 +1503,7 @@ await escribirFila('registros', [Date.now().toString(), registroTareaId, usuario
                 </div>
               )
             })}
-            <div className="planner-column backlog">
+            <div className="planner-column backlog" style={diaMover === 'por_asignar' ? { boxShadow: 'inset 0 0 0 2px #00953B', background: 'rgba(0,149,59,0.06)' } : undefined}>
               <div className="column-header">
                 <h3>📥 Por asignar</h3>
                 <span className="task-count">{tareasBacklog().length}</span>
@@ -1895,10 +1920,10 @@ function DroppableColumna({ diaFecha, children }) {
   return <div ref={setNodeRef} style={{ flex: 1, minHeight: '100px', background: isOver ? 'rgba(0,149,59,0.05)' : 'transparent', borderRadius: '8px', transition: 'background 0.15s' }}>{children}</div>
 }
 
-function DroppableItem({ itemId, diaFecha, children }) {
+function DroppableItem({ itemId, diaFecha, sinRaya, children }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'item_' + itemId, data: { diaFecha } })
   return (
-    <div ref={setNodeRef} style={{ borderTop: isOver ? '2px solid #00953B' : '2px solid transparent', borderRadius: '4px', transition: 'border-color 0.1s' }}>
+    <div ref={setNodeRef} style={{ borderTop: isOver && !sinRaya ? '2px solid #00953B' : '2px solid transparent', borderRadius: '4px', transition: 'border-color 0.1s' }}>
       {children}
     </div>
   )
