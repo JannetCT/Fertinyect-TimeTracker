@@ -21,6 +21,20 @@ export function invalidarCache(nombreHoja) {
   }
 }
 
+// Comprueba la respuesta de Google al escribir. Si la sesión caducó (401) avisa una sola vez y lanza error.
+let _avisoSesionMostrado = false
+function comprobarEscritura(res, nombreHoja) {
+  if (res.ok) return
+  if (res.status === 401) {
+    if (!_avisoSesionMostrado) {
+      _avisoSesionMostrado = true
+      alert('Tu sesión ha caducado y el último cambio NO se ha guardado. Cierra sesión, vuelve a entrar y repite la acción.')
+    }
+    throw new Error(`Sesión caducada (401) al escribir en ${nombreHoja}`)
+  }
+  throw new Error(`Error al escribir en ${nombreHoja}: ${res.status}`)
+}
+
 export async function leerHoja(nombreHoja, accessToken) {
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${nombreHoja}?key=${API_KEY}`
   const data = await fetchConCache(url)
@@ -41,7 +55,7 @@ export async function escribirFila(nombreHoja, fila, accessToken) {
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ values: [fila] })
   })
-  if (!res.ok) throw new Error(`Error al escribir en ${nombreHoja}: ${res.status}`)
+  comprobarEscritura(res, nombreHoja)
   invalidarCache(nombreHoja)
 }
 
@@ -51,11 +65,12 @@ export async function actualizarFila(nombreHoja, id, valoresNuevos, accessToken)
   const idx = filas.findIndex(f => f[0] === id)
   if (idx === -1) return
   const filaNum = idx + 1
-  await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${nombreHoja}!A${filaNum}?valueInputOption=RAW`, {
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${nombreHoja}!A${filaNum}?valueInputOption=RAW`, {
     method: 'PUT',
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ values: [valoresNuevos] })
   })
+  comprobarEscritura(res, nombreHoja)
   invalidarCache(nombreHoja)
 }
 
@@ -67,11 +82,12 @@ export async function marcarEliminado(nombreHoja, id, accessToken) {
   const filaNum = idx + 1
   const filaActual = [...filas[idx]]
   filaActual[0] = 'eliminado'
-  await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${nombreHoja}!A${filaNum}?valueInputOption=RAW`, {
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${nombreHoja}!A${filaNum}?valueInputOption=RAW`, {
     method: 'PUT',
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ values: [filaActual] })
   })
+  comprobarEscritura(res, nombreHoja)
   invalidarCache(nombreHoja)
 }
 
@@ -85,14 +101,15 @@ export async function eliminarTareasPlanner(tareaOrigenId, accessToken) {
   const data = await res.json()
   const filas = data.values || []
   for (let i = 1; i < filas.length; i++) {
-    if (filas[i][2] === tareaOrigenId) {
+    if (filas[i][2] === tareaOrigenId && filas[i][13] !== 'postit') { // nunca tocar post-its
       const filaActual = [...filas[i]]
       filaActual[0] = 'eliminado'
-      await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/tareas_planner!A${i + 1}?valueInputOption=RAW`, {
+      const resPut = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/tareas_planner!A${i + 1}?valueInputOption=RAW`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ values: [filaActual] })
       })
+      comprobarEscritura(resPut, 'tareas_planner')
     }
   }
 }
